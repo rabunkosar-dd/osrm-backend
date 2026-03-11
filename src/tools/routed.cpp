@@ -109,7 +109,8 @@ inline unsigned generateServerProgramOptions(const int argc,
                                              EngineConfig &config,
                                              int &requested_thread_num,
                                              short &keepalive_timeout,
-                                             unsigned &max_header_size)
+                                             unsigned &max_header_size,
+                                             bool &tcp_nodelay)
 {
     using boost::program_options::value;
     using std::filesystem::path;
@@ -193,7 +194,10 @@ inline unsigned generateServerProgramOptions(const int argc,
             "max-header-size",
             value<unsigned>(&max_header_size)->default_value(0),
             "Maximum size of the HTTP headers (including GET request line). Default: auto (based "
-            "on maximum coordinates).");
+            "on maximum coordinates).") //
+        ("tcp-nodelay",
+         value<bool>(&tcp_nodelay)->implicit_value(true)->default_value(false),
+         "Set TCP_NODELAY on client sockets to disable Nagle's algorithm. Default: false.");
 
     // hidden options, will be allowed on command line, but will not be shown to the user
     boost::program_options::options_description hidden_options("Hidden options");
@@ -291,6 +295,7 @@ try
     short keepalive_timeout = 5;
     // Size of 0 means: Determine automatically based on coordinate limits.
     unsigned max_header_size = 0;
+    bool tcp_nodelay = false;
     const unsigned init_result = generateServerProgramOptions(argc,
                                                               argv,
                                                               base_path,
@@ -300,7 +305,8 @@ try
                                                               config,
                                                               requested_thread_num,
                                                               keepalive_timeout,
-                                                              max_header_size);
+                                                              max_header_size,
+                                                              tcp_nodelay);
     if (init_result == INIT_OK_DO_NOT_START_ENGINE)
     {
         return EXIT_SUCCESS;
@@ -342,6 +348,7 @@ try
     util::Log() << "IP port: " << ip_port;
     util::Log() << "Keepalive timeout: " << keepalive_timeout;
     util::Log() << "Maximum header size: " << max_header_size;
+    util::Log() << "TCP_NODELAY: " << (tcp_nodelay ? "enabled" : "disabled");
 
 #ifndef _WIN32
     int sig = 0;
@@ -355,7 +362,7 @@ try
 
     auto service_handler = std::make_unique<server::ServiceHandler>(config);
     auto routing_server = server::Server::CreateServer(
-        ip_address, ip_port, requested_thread_num, keepalive_timeout, max_header_size);
+        ip_address, ip_port, requested_thread_num, keepalive_timeout, max_header_size, tcp_nodelay);
 
     routing_server->RegisterServiceHandler(std::move(service_handler));
 

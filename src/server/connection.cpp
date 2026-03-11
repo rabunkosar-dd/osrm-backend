@@ -21,10 +21,20 @@ using tcp = boost::asio::ip::tcp;
 Connection::Connection(tcp::socket socket,
                        RequestHandler &handler,
                        unsigned max_header_size,
-                       short keepalive_timeout)
+                       short keepalive_timeout,
+                       bool tcp_nodelay)
     : stream_(std::move(socket)), request_handler_(handler), max_header_size_(max_header_size),
       keepalive_timeout_(keepalive_timeout)
 {
+    if (tcp_nodelay)
+    {
+        boost::beast::error_code ec;
+        stream_.socket().set_option(tcp::no_delay(true), ec);
+        if (ec)
+        {
+            util::Log(logWARNING) << "Failed to set TCP_NODELAY: " << ec.message();
+        }
+    }
     stream_.expires_after(std::chrono::seconds(keepalive_timeout_));
 }
 
